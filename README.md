@@ -45,3 +45,7 @@ In [aii-config](https://github.com/ActiveInferenceInstitute/aii-config), use a f
 For a second study, [compare reporting channels](docs/examples.md#compare-reporting-channels) using the unmodified rational CSV published by [gnn-viz](https://github.com/ActiveInferenceInstitute/gnn-viz).
 
 [Contributor checks](AGENTS.md) · [License](LICENSE)
+
+## Active Inference Skills
+
+See the [repository skill bundle](skills/README.md) for portable procedures, pinned sources, and installation instructions.
