@@ -1,0 +1,18 @@
+{
+  "schema": "aii-visualize/v1",
+  "data_sha256": "2571b5992c39e316fba834413017b23b5fd9df99a6ef28cd179dd855b31e2d8e",
+  "title": "Equal loss rates can reverse a decision",
+  "subtitle": "An instrument can drop a reading independently or suppress just one outcome. Each scheduled attempt records an erasure if the reading is lost.",
+  "x": "erasure",
+  "x_label": "Probability of erasure",
+  "y_label": "Mutual information (nats)",
+  "series": [
+    {"column": "fixed", "label": "Action 0, reliable"},
+    {"column": "independent", "label": "Action 1, independent"},
+    {"column": "selective", "label": "Action 1, selective"}
+  ],
+  "focus": "0.2",
+  "note": "At 20% loss, maximizing mutual information favors action zero for independent losses and action one for selective losses in this model.",
+  "source": "gnn-viz  /  0078109f95  /  docs/manuscript/erasure.csv",
+  "theme": "red"
+}

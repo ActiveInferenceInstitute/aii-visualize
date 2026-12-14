@@ -1,0 +1,17 @@
+{
+  "schema": "aii-visualize/v1",
+  "data_sha256": "100c8f017d3b980b3e48975b6bc4d0009b7dd92e86b1cafc1ae8abd5076cb55e",
+  "title": "Where the variational bound becomes exact",
+  "subtitle": "A binary observation model assigns joint masses of 3/8 and 1/8 to the observed event. The resulting posterior assigns state one a probability of 3/4.",
+  "x": "belief",
+  "x_label": "Belief in state one",
+  "y_label": "Energy (nats)",
+  "series": [
+    {"column": "free_energy", "label": "Variational free energy"},
+    {"column": "surprisal", "label": "Observation surprisal"}
+  ],
+  "focus": "0.75",
+  "note": "The gap equals the KL divergence from the trial belief to the posterior. At the posterior it vanishes, leaving the surprisal of the observed event.",
+  "source": "Binary observation model  /  examples/generate_bound.py",
+  "theme": "red"
+}
