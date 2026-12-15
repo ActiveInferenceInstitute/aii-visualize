@@ -179,6 +179,54 @@ class FigureTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build(spec(data), data)
 
+    def test_near_optimum_is_not_a_printed_tie(self):
+        belief = 0.7499
+        energy = belief * math.log(belief / (3 / 8)) + (1 - belief) * math.log(
+            (1 - belief) / (1 / 8)
+        )
+        surprise = math.log(2)
+        self.assertGreater(energy, surprise)
+        self.assertEqual(f"{energy:.6g}", f"{surprise:.6g}")
+        data = CSV.replace(b"0.750,", f"{belief},{energy:.12f},{surprise:.12f}\n0.750,".encode())
+        out = build(spec(data, focus=str(belief)), data)
+        root = ET.fromstring(out["figure.svg"])
+        labels = [node.text for node in root.findall(NS + "text") if node.get("y") == "1219"]
+        self.assertEqual(len(labels), 2)
+        self.assertGreater(float(labels[0]), float(labels[1]))
+        self.assertEqual(out["data.csv"], data)
+        self.assertIn(f"{energy:.12f}", out["index.html"].decode())
+
+    def test_focus_preserves_negative_fractions_and_rational_ties(self):
+        for first, second in [
+            ("-1/3", "-0.3333334"),
+            ("1/2", "0.5"),
+            ("0.9999999", "1"),
+        ]:
+            with self.subTest(first=first, second=second):
+                data = (
+                    f"belief,free_energy,surprisal\n0,-1,0\n3/4,{first},{second}\n1,2,2\n".encode()
+                )
+                out = build(spec(data), data)
+                root = ET.fromstring(out["figure.svg"])
+                labels = [
+                    node.text for node in root.findall(NS + "text") if node.get("y") == "1219"
+                ]
+                a, b = map(float, labels)
+                if first == "1/2":
+                    self.assertEqual(labels, ["0.5", "0.5"])
+                elif first == "-1/3":
+                    self.assertGreater(a, b)
+                else:
+                    self.assertLess(a, b)
+
+    def test_unrepresentable_precision_refuses_before_writing(self):
+        data = b"belief,free_energy,surprisal\n0,0,0\n3/4,1.000000000000000000000001,1\n1,2,2\n"
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "edition"
+            with self.assertRaisesRegex(ValueError, "focus"):
+                render(spec(data), data, path)
+            self.assertFalse(path.exists())
+
     def test_constant_y_and_rational_x(self):
         data = b"belief,free_energy,surprisal\n0,0,0\n3/4,0,0\n"
         report = build(spec(data), data)
