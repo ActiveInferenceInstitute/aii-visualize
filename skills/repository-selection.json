@@ -1,5 +1,5 @@
 {
-  "host_baseline": "f35caf373f8d9c892c3d412798ad402f6a60ab00",
+  "host_baseline": "de3b42be2c7d35b938e4e7f1b87e53a4710801ca",
   "host_guides": {
     "aii-reproduce-artifact/AGENTS.md": "d40ade0533496ae4855e712bfa99bd021d511b5b048aa2bb44e508b59345da50",
     "aii-reproduce-artifact/README.md": "129bf9825f4d11602e08f87fd8f79d552a1df1bafcf5306f6e3d927eca9ad19b",
@@ -13,11 +13,15 @@
   "host_repository": "ActiveInferenceInstitute/aii-visualize",
   "schema": "aii-host-skill-bundle/v1",
   "selected_ids": [
+    "aii-audit-figure-derivation",
+    "aii-check-variational-bound",
     "aii-reproduce-artifact",
     "aii-trace-research-claim"
   ],
   "selection": {
     "direct_skills": [
+      "aii-audit-figure-derivation",
+      "aii-check-variational-bound",
       "aii-reproduce-artifact",
       "aii-trace-research-claim"
     ],
@@ -40,6 +44,28 @@
       {
         "qualification": "reference",
         "revision": "ca218e3a2160955c3c9bd07b132f4b7ac8453231",
+        "route_id": "audit-figure-derivation-worked-procedure",
+        "run_ids": [],
+        "runtime": "local",
+        "skills": [
+          "aii-audit-figure-derivation"
+        ],
+        "url": "https://github.com/ActiveInferenceInstitute/aii-visualize/blob/ca218e3a2160955c3c9bd07b132f4b7ac8453231/README.md"
+      },
+      {
+        "qualification": "reference",
+        "revision": "ca218e3a2160955c3c9bd07b132f4b7ac8453231",
+        "route_id": "check-variational-bound-worked-procedure",
+        "run_ids": [],
+        "runtime": "local",
+        "skills": [
+          "aii-check-variational-bound"
+        ],
+        "url": "https://github.com/ActiveInferenceInstitute/aii-visualize/blob/ca218e3a2160955c3c9bd07b132f4b7ac8453231/README.md"
+      },
+      {
+        "qualification": "reference",
+        "revision": "ca218e3a2160955c3c9bd07b132f4b7ac8453231",
         "route_id": "repo-1495645083",
         "run_ids": [],
         "runtime": null,
@@ -53,7 +79,7 @@
     "url": "https://github.com/ActiveInferenceInstitute/aii-visualize/blob/ca218e3a2160955c3c9bd07b132f4b7ac8453231/README.md"
   },
   "skills_source": {
-    "commit": "457569ea302bb8e776fa773e4202cda7a6b93f58",
+    "commit": "472c77a40b751349e09583bae328e5879249ee55",
     "repository": "ActiveInferenceInstitute/aii-active-inference-skills"
   }
 }
