@@ -3,7 +3,7 @@
 ## Preserve a figure’s evidence
 
 - Validate specifications and numeric fields in [model.py](src/aii_visualize/model.py). Include a fractional coordinate, a repeated x value and a constant y series when changing parsing or scale rules. The [contract](docs/contract.md) defines admissible ranges and units.
-- For a change in [figure.py](src/aii_visualize/figure.py), compare mark positions with independently calculated coordinates and exact table values. Inspect the SVG at print size and tab through the HTML. Use black, white and optional red. Keep labels and dash patterns meaningful in monochrome.
+- For a change in [figure.py](src/aii_visualize/figure.py), compare mark positions with independently calculated coordinates and exact table values. Check a near tie and a true tie in the focus row. Compare the printed order with exact fractions from the CSV. Inspect the SVG at print size and tab through the HTML. Use black, white and optional red. Keep labels and dash patterns meaningful in monochrome.
 - Keep the byte comparison in [bundle.py](src/aii_visualize/bundle.py) independent of the destination. Exercise a stale digest, extra file, linked file and existing output path. Never refresh expected hashes solely to make a failing check pass.
 
 ## Check the numerical example

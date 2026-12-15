@@ -1,7 +1,9 @@
 """One portrait artboard and an accessible, responsive HTML reading view."""
 
+from decimal import Context, Decimal
 from fractions import Fraction
 from html import escape
+from itertools import pairwise
 from math import ceil, floor, log10
 from unicodedata import east_asian_width
 
@@ -131,6 +133,27 @@ def _chart(fig: Figure, table: Table, colors: tuple[str, ...]) -> list[str]:
     return nodes + markers
 
 
+def _focus_labels(values: tuple[Fraction, ...], width: float) -> list[str]:
+    """Preserve the order of exact samples, including ties, in the printed comparison."""
+    distinct = sorted(set(values))
+    for precision in range(6, 21):
+        if precision == 6:
+            # Keep existing editions byte-identical when their ordering is faithful.
+            labels = [f"{float(v):.6g}" for v in distinct]
+        else:
+            context = Context(prec=precision)
+            labels = [
+                str(context.divide(Decimal(v.numerator), Decimal(v.denominator))) for v in distinct
+            ]
+        printed = [Fraction(label) for label in labels]
+        if all(a < b for a, b in pairwise(printed)) and all(
+            _width(label) * 48 <= width for label in labels
+        ):
+            by_value = dict(zip(distinct, labels, strict=True))
+            return [by_value[value] for value in values]
+    raise ValueError("cannot distinguish focus values in print, rescale or plot the difference")
+
+
 def svg(fig: Figure, table: Table, sha: str) -> bytes:
     accent = ACCENT if fig.theme == "red" else INK
     colors = (accent, INK, "#505050")
@@ -167,7 +190,7 @@ def svg(fig: Figure, table: Table, sha: str) -> bytes:
     out.append(_line(72, 1055, 1128, 1055))
     out.append(_text(72, 1100, f"{fig.x_label} = {fig.focus}", 25, bold=True))
     column = 1056 / len(fig.series)
-    row = table.rows[table.focus]
+    labels = _focus_labels(table.rows[table.focus][1:], column - 14)
     for i, series in enumerate(fig.series):
         x = 72 + i * column
         out.append(_line(x, 1143, x + 68, 1143, colors[i], 5, DASH[i]))
@@ -176,7 +199,7 @@ def svg(fig: Figure, table: Table, sha: str) -> bytes:
             _text(
                 x,
                 1219,
-                f"{float(row[i + 1]):.6g}",
+                labels[i],
                 48,
                 bold=True,
                 color=colors[i],
