@@ -46,6 +46,12 @@ For a second study, [compare reporting channels](docs/examples.md#compare-report
 
 [Contributor checks](AGENTS.md) · [License](LICENSE)
 
+## Distribution versions
+
+The package uses the UTC release date. Git tags use `vYYYY.MM.DD` and Python metadata omits leading zeros. Further releases on the same day append `.1`, `.2` and so on. For example, the tag `v2027.01.04.1` corresponds to Python version `2027.1.4.1`. Earlier tags and published artifacts retain their original identities.
+
+The renderer identifier in the bundle is a separate byte-format contract. It stays at `aii-visualize/0.1.0` so earlier bundles can still be verified byte for byte. Record the installed package version separately when archiving a run.
+
 ## Active Inference Skills
 
 See the [repository skill bundle](skills/README.md) for portable procedures, pinned sources, and installation instructions.
