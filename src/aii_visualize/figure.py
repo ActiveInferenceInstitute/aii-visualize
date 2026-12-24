@@ -43,7 +43,16 @@ def _lines(text: str, size: int, count: int) -> list[str]:
 
 
 def _text(
-    x, y, s: str, size: int, *, bold=False, color=INK, anchor="start", serif=False, width=1050
+    x: float | str,
+    y: float | str,
+    s: str,
+    size: int,
+    *,
+    bold: bool = False,
+    color: str = INK,
+    anchor: str = "start",
+    serif: bool = False,
+    width: float = 1050,
 ) -> str:
     if _width(s) * size > width:
         raise ValueError(f"shorten the figure label: {s[:40]}")
@@ -55,7 +64,15 @@ def _text(
     )
 
 
-def _line(x1, y1, x2, y2, color=INK, width=2, dash="") -> str:
+def _line(
+    x1: float | str,
+    y1: float | str,
+    x2: float | str,
+    y2: float | str,
+    color: str = INK,
+    width: float = 2,
+    dash: str = "",
+) -> str:
     style = f' stroke-dasharray="{dash}"' if dash else ""
     return (
         f'<line x1="{x1}" x2="{x2}" y1="{y1}" y2="{y2}" '
@@ -67,7 +84,7 @@ def _scale(v: Fraction, lo: Fraction, hi: Fraction, a: int, b: int) -> str:
     return f"{a + (b - a) * float((v - lo) / (hi - lo)):.3f}"
 
 
-def _domain(table: Table):
+def _domain(table: Table) -> tuple[Fraction, Fraction, Fraction, Fraction, int]:
     ys = [v for row in table.rows for v in row[1:]]
     low, high = min(ys), max(ys)
     if low == high:
