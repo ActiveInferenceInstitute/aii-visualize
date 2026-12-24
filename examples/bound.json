@@ -11,7 +11,8 @@
     {"column": "surprisal", "label": "Observation surprisal"}
   ],
   "focus": "0.75",
-  "note": "The gap equals the KL divergence from the trial belief to the posterior. At the posterior it vanishes, leaving the surprisal of the observed event.",
+  "annotate_focus": true,
+  "note": "At belief 0.75, variational free energy equals observation surprisal. At 0.725 and 0.775, free energy is greater. The gap is the KL divergence from the trial belief to the posterior.",
   "source": "Binary observation model  /  examples/generate_bound.py",
   "theme": "red"
 }

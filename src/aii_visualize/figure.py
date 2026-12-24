@@ -107,7 +107,7 @@ def _chart(fig: Figure, table: Table, colors: tuple[str, ...]) -> list[str]:
     nodes.append(_text((RIGHT + LEFT) / 2, 1018, fig.x_label, 26, bold=True, anchor="middle"))
     xf = xs[table.focus]
     nodes.append(_line(xf, TOP, xf, BOTTOM, INK, 2, "3 6"))
-    markers = []
+    focus_ys = []
     for i, line in enumerate(fig.series):
         dash = f' stroke-dasharray="{DASH[i]}"' if DASH[i] else ""
         ys = [_scale(r[i + 1], y0, y1, BOTTOM, TOP) for r in table.rows]
@@ -125,12 +125,17 @@ def _chart(fig: Figure, table: Table, colors: tuple[str, ...]) -> list[str]:
                 f'data-x="{table.cells[j][0]}" data-y="{value}"/>'
             )
         nodes.append("</g>")
-        # Concentric rings keep a shared focus point visible at an exact tie.
-        markers.append(
-            f'<circle cx="{xf}" cy="{ys[table.focus]}" r="{13 - i * 4}" '
-            f'fill="white" stroke="{color}" stroke-width="4"/>'
+        focus_ys.append(ys[table.focus])
+    for i, (y, color) in enumerate(zip(focus_ys, colors)):
+        # Separate overlapping annotated rings without increasing their footprint.
+        shared = fig.annotate_focus and focus_ys.count(y) > 1
+        width = 2 if shared else 4
+        dash = f' stroke-dasharray="{DASH[i]}"' if shared and DASH[i] else ""
+        nodes.append(
+            f'<circle cx="{xf}" cy="{y}" r="{13 - 4 * i}" '
+            f'fill="white" stroke="{color}" stroke-width="{width}"{dash}/>'
         )
-    return nodes + markers
+    return nodes
 
 
 def _focus_labels(values: tuple[Fraction, ...], width: float) -> list[str]:
@@ -220,6 +225,8 @@ def html(fig: Figure, table: Table) -> bytes:
     if fig.author:
         byline = f"<p>{escape(fig.author)} · {escape(fig.affiliation)}</p>"
     headers = "".join(f'<th scope="col">{escape(s.label)}</th>' for s in fig.series)
+    note_id = ' id="focus-note"' if fig.annotate_focus else ""
+    description = ' aria-describedby="focus-note"' if fig.annotate_focus else ""
     body = []
     for i, row in enumerate(table.cells):
         cells = "".join(f"<td>{v}</td>" for v in row[1:])
@@ -238,12 +245,12 @@ div {{ overflow-x: auto }} caption {{ text-align: left; font-weight: bold }}
 </style></head><body><main>
 <h1>{title}</h1>{byline}
 <p>{escape(fig.subtitle)}</p>
-<p>{escape(fig.note)}</p>
+<p{note_id}>{escape(fig.note)}</p>
 <a href="#table">Skip to numerical values</a>
 <img src="figure.svg" alt="Line chart of {escape(fig.y_label)} against {escape(fig.x_label)}. The table below lists every point.">
 <p>{escape(fig.source)}</p>
 <p><a href="data.csv">CSV</a> · <a href="figure.svg">Editable SVG</a> · <a href="manifest.json">Manifest</a></p>
-<div role="region" aria-label="Source values" tabindex="0" id="table"><table>
+<div role="region" aria-label="Source values" tabindex="0" id="table"{description}><table>
 <caption>{escape(fig.y_label)} by {escape(fig.x_label)}</caption>
 <thead><tr><th scope="col">{escape(fig.x_label)}</th>{headers}</tr></thead>
 <tbody>{"".join(body)}</tbody></table></div>

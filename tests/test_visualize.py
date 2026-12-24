@@ -6,6 +6,7 @@ import subprocess
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from fractions import Fraction
 from html.parser import HTMLParser
 from io import StringIO
 from pathlib import Path
@@ -96,6 +97,66 @@ class FigureTest(unittest.TestCase):
         rows[31][0] += " (focus)"
         self.assertEqual(parsed.rows[1:], rows[1:])
 
+    def test_bound_equality_and_neighboring_gaps_in_monochrome(self):
+        report = build(spec(theme="mono"), CSV)
+        root = ET.fromstring(report["figure.svg"])
+        annotation = "At belief 0.75, variational free energy equals observation surprisal."
+        print_text = " ".join(node.text for node in root.findall(f"{NS}text"))
+        self.assertIn(annotation, print_text)
+        self.assertIn("At 0.725 and 0.775, free energy is greater.", print_text)
+        outer, inner = root.findall(f"{NS}circle")
+        for group, ring in zip(root.findall(f"{NS}g"), (outer, inner), strict=True):
+            mark = group.findall(f"{NS}circle")[30]
+            self.assertEqual((ring.get("cx"), ring.get("cy")), (mark.get("cx"), mark.get("cy")))
+            self.assertEqual(
+                ring.get("stroke-dasharray"), group.find(f"{NS}polyline").get("stroke-dasharray")
+            )
+        self.assertEqual((outer.get("cx"), outer.get("cy")), (inner.get("cx"), inner.get("cy")))
+        self.assertEqual(outer.get("stroke"), inner.get("stroke"))
+        self.assertIsNone(outer.get("stroke-dasharray"))
+        self.assertTrue(inner.get("stroke-dasharray"))
+        outer_edge = Fraction(outer.get("r")) - Fraction(outer.get("stroke-width")) / 2
+        inner_edge = Fraction(inner.get("r")) + Fraction(inner.get("stroke-width")) / 2
+        self.assertGreater(outer_edge, inner_edge)
+
+        html = report["index.html"].decode()
+        self.assertIn(f'<p id="focus-note">{annotation}', html)
+        self.assertIn('tabindex="0" id="table" aria-describedby="focus-note"', html)
+        parsed = TableParser()
+        parsed.feed(html)
+        left, focus, right = parsed.rows[30:33]
+        self.assertEqual(
+            [row[0] for row in (left, focus, right)], ["0.725", "0.750 (focus)", "0.775"]
+        )
+        self.assertEqual(Fraction(focus[1]), Fraction(focus[2]))
+        self.assertAlmostEqual(float(focus[1]), math.log(2), delta=5e-13)
+        for row in (left, right):
+            self.assertGreater(Fraction(row[1]), Fraction(row[2]))
+
+    def test_three_way_focus_does_not_cover_the_neighboring_sample(self):
+        data = b"belief,a,b,c\n0,0,0,0\n0.50,1,1,1\n0.52,1,1.5,0.5\n1,2,2,2\n"
+        params = spec(
+            data,
+            focus="0.50",
+            note="At belief 0.50, all three quantities agree.",
+            series=[
+                {"column": "a", "label": "First"},
+                {"column": "b", "label": "Second"},
+                {"column": "c", "label": "Third"},
+            ],
+            theme="mono",
+        )
+        chart = ET.fromstring(build(params, data)["figure.svg"])
+        neighbor = chart.find(f"{NS}g/{NS}circle[@data-x='0.52']")
+        rings = chart.findall(f"{NS}circle")
+        self.assertEqual(len(rings), 3)
+        for ring in rings:
+            self.assertEqual(neighbor.get("cy"), ring.get("cy"))
+            separation = Fraction(neighbor.get("cx")) - Fraction(ring.get("cx"))
+            self.assertEqual(separation, Fraction("18.7"))
+            ring_edge = Fraction(ring.get("r")) + Fraction(ring.get("stroke-width")) / 2
+            self.assertGreater(separation - Fraction(neighbor.get("r")), ring_edge)
+
     def test_generator_repeats_table(self):
         raw = subprocess.check_output([sys.executable, str(EXAMPLES / "generate_bound.py")])
         self.assertEqual(raw.replace(b"\r\n", b"\n"), CSV)
@@ -157,6 +218,14 @@ class FigureTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exceeds"):
             build(SPEC, b" " * 1048577)
 
+    def test_annotation_requires_a_json_boolean(self):
+        for value in ("true", 0, 1):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(TypeError, "annotate_focus must be a boolean"),
+            ):
+                build(spec(annotate_focus=value), CSV)
+
     def test_invalid_data(self):
         for row in [
             b"1,NaN,0",
@@ -192,7 +261,9 @@ class FigureTest(unittest.TestCase):
         root = ET.fromstring(out["figure.svg"])
         labels = [node.text for node in root.findall(NS + "text") if node.get("y") == "1219"]
         self.assertEqual(len(labels), 2)
-        self.assertGreater(float(labels[0]), float(labels[1]))
+        self.assertGreater(Fraction(labels[0]), Fraction(labels[1]))
+        first, second = (group.findall(f"{NS}circle")[30] for group in root.findall(f"{NS}g"))
+        self.assertEqual((first.get("cx"), first.get("cy")), (second.get("cx"), second.get("cy")))
         self.assertEqual(out["data.csv"], data)
         self.assertIn(f"{energy:.12f}", out["index.html"].decode())
 
@@ -234,6 +305,47 @@ class FigureTest(unittest.TestCase):
 
 
 class EvidenceTest(unittest.TestCase):
+    def test_unannotated_binary_bound_keeps_legacy_focus_bytes(self):
+        params = json.loads(SPEC)
+        del params["annotate_focus"]
+        params["note"] = (
+            "The gap equals the KL divergence from the trial belief to the posterior. "
+            "At the posterior it vanishes, leaving the surprisal of the observed event."
+        )
+        report = build(json.dumps(params).encode(), CSV)
+        self.assertIn(
+            b'<circle cx="876.250" cy="885.405" r="13" fill="white" '
+            b'stroke="#af1818" stroke-width="4"/>\n'
+            b'<circle cx="876.250" cy="885.405" r="9" fill="white" '
+            b'stroke="#151515" stroke-width="4"/>\n',
+            report["figure.svg"],
+        )
+        html = report["index.html"]
+        self.assertIn(f"<p>{params['note']}</p>\n".encode(), html)
+        self.assertIn(
+            b'<div role="region" aria-label="Source values" tabindex="0" id="table"><table>\n',
+            html,
+        )
+
+    def test_cli_cleanly_refuses_integer_annotations(self):
+        with TemporaryDirectory() as root:
+            spec_path = Path(root) / "figure.json"
+            folder = Path(root) / "output"
+            args = [str(spec_path), str(EXAMPLES / "bound.csv"), "--out", str(folder)]
+            for value in (0, 1):
+                spec_path.write_bytes(spec(annotate_focus=value))
+                for command in ("render", "verify"):
+                    with self.subTest(value=value, command=command):
+                        with (
+                            redirect_stderr(StringIO()) as stderr,
+                            self.assertRaises(SystemExit) as exc,
+                        ):
+                            main([command, *args])
+                        self.assertEqual(exc.exception.code, 2)
+                        self.assertIn("annotate_focus must be a boolean", stderr.getvalue())
+                        self.assertNotIn("Traceback", stderr.getvalue())
+                        self.assertFalse(folder.exists())
+
     def test_cli_refuses_clobber_and_changed_report(self):
         with TemporaryDirectory() as root, redirect_stderr(StringIO()), redirect_stdout(StringIO()):
             folder = Path(root) / "output"
@@ -243,9 +355,13 @@ class EvidenceTest(unittest.TestCase):
             with self.assertRaises(SystemExit) as exc:
                 main(["render", *args])
             self.assertEqual(exc.exception.code, 2)
-            (folder / "figure.svg").write_bytes(b"altered")
+            figure = folder / "figure.svg"
+            original = figure.read_bytes()
+            altered = original.replace(b"free energy equals", b"free energy exceeds")
+            self.assertNotEqual(altered, original)
+            figure.write_bytes(altered)
             manifest = json.loads((folder / "manifest.json").read_bytes())
-            manifest["sha256"]["figure.svg"] = hashlib.sha256(b"altered").hexdigest()
+            manifest["sha256"]["figure.svg"] = hashlib.sha256(altered).hexdigest()
             (folder / "manifest.json").write_text(json.dumps(manifest))
             with self.assertRaisesRegex(ValueError, "figure.svg"):
                 verify(SPEC, CSV, folder)

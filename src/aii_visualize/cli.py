@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     command = render if args.command == "render" else verify
     try:
         command(_read(args.spec, 65536), _read(args.csv, 1048576), args.out)
-    except (ValueError, OSError, RecursionError) as exc:
+    except (ValueError, TypeError, OSError, RecursionError) as exc:
         parser.error(str(exc))
     print(f"{args.command} OK  {args.out}")
     return 0

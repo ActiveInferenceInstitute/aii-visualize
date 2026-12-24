@@ -69,6 +69,7 @@ class Figure:
     theme: str
     author: str = ""
     affiliation: str = ""
+    annotate_focus: bool = False
 
     @property
     def columns(self) -> tuple[str, ...]:
@@ -91,7 +92,7 @@ def specification(raw: bytes, data: bytes) -> Figure:
         "theme",
         "data_sha256",
     }
-    _check_fields(spec, required, {"author", "affiliation"})
+    _check_fields(spec, required, {"author", "affiliation", "annotate_focus"})
     if spec.pop("schema") != "aii-visualize/v1":
         raise ValueError("unsupported figure schema")
     if spec.pop("data_sha256") != digest(data):
@@ -100,6 +101,9 @@ def specification(raw: bytes, data: bytes) -> Figure:
         raise ValueError("supply author and affiliation together")
     if spec["theme"] not in ("red", "mono"):
         raise ValueError("theme must be red or mono")
+    annotate_focus = spec.pop("annotate_focus", False)
+    if not isinstance(annotate_focus, bool):
+        raise TypeError("annotate_focus must be a boolean")
     series = spec.pop("series")
     if not isinstance(series, list) or not 1 <= len(series) <= 3:
         raise ValueError("provide one to three series")
@@ -109,7 +113,11 @@ def specification(raw: bytes, data: bytes) -> Figure:
         lines.append(Series(_text(item["column"], 40), _text(item["label"], 24)))
     if len({s.label for s in lines}) != len(lines):
         raise ValueError("duplicate series labels")
-    fig = Figure(series=tuple(lines), **{k: _text(v) for k, v in spec.items()})
+    fig = Figure(
+        series=tuple(lines),
+        annotate_focus=annotate_focus,
+        **{k: _text(v) for k, v in spec.items()},
+    )
     if len(set(fig.columns)) != len(fig.columns):
         raise ValueError("duplicate column names")
     if not all(re.fullmatch(r"[a-zA-Z][a-zA-Z0-9 _.-]{0,39}", c) for c in fig.columns):
