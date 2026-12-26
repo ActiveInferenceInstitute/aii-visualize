@@ -6,6 +6,7 @@ import subprocess
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from decimal import DefaultContext, Inexact
 from html.parser import HTMLParser
 from io import StringIO
 from pathlib import Path
@@ -215,6 +216,17 @@ class FigureTest(unittest.TestCase):
                 parsed = TableParser()
                 parsed.feed(out["index.html"].decode())
                 self.assertEqual(parsed.rows, [["X", "Y"], [f"{start} (focus)", "0"], [end, "2"]])
+
+    def test_inexact_tick_rounding_ignores_callers_decimal_traps(self):
+        data = b"x,y\n1/3,0\n2/3,2\n"
+        params = spec(data, x="x", series=[{"column": "y", "label": "Y"}], focus="1/3")
+        expected = build(params, data)
+        trap = DefaultContext.traps[Inexact]
+        try:
+            DefaultContext.traps[Inexact] = True
+            self.assertEqual(build(params, data), expected)
+        finally:
+            DefaultContext.traps[Inexact] = trap
 
     def test_coincident_axis_tick_labels_still_rejected(self):
         data = b"x,y\n1.0001,0\n1.0002,2\n"

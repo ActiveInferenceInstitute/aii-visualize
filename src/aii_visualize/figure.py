@@ -100,8 +100,20 @@ def _domain(table: Table) -> tuple[Fraction, Fraction, Fraction, Fraction, int]:
     return table.rows[0][0], table.rows[-1][0], start * step, end * step, end - start
 
 
+def _print_context(precision: int) -> Context:
+    # Library callers may configure decimal.DefaultContext for their own work.
+    return Context(
+        prec=precision,
+        rounding=ROUND_HALF_EVEN,
+        Emin=-999999,
+        Emax=999999,
+        clamp=0,
+        traps=[],
+    )
+
+
 def _ticks(lo: Fraction, hi: Fraction, intervals: int, *, binary: bool) -> list[str]:
-    context = Context(prec=4, rounding=ROUND_HALF_EVEN)
+    context = _print_context(4)
     step = (hi - lo) / intervals
     ticks = []
     for i in range(intervals + 1):
@@ -175,7 +187,7 @@ def _focus_labels(values: tuple[Fraction, ...], width: float) -> list[str]:
             # Keep existing editions byte-identical when their ordering is faithful.
             labels = [f"{float(v):.6g}" for v in distinct]
         else:
-            context = Context(prec=precision)
+            context = _print_context(precision)
             labels = [
                 str(context.divide(Decimal(v.numerator), Decimal(v.denominator))) for v in distinct
             ]
