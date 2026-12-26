@@ -107,6 +107,7 @@ def _print_context(precision: int) -> Context:
         rounding=ROUND_HALF_EVEN,
         Emin=-999999,
         Emax=999999,
+        capitals=1,
         clamp=0,
         traps=[],
     )
@@ -179,7 +180,7 @@ def _chart(fig: Figure, table: Table, colors: tuple[str, ...], *, binary: bool) 
     return nodes + markers
 
 
-def _focus_labels(values: tuple[Fraction, ...], width: float) -> list[str]:
+def _focus_labels(values: tuple[Fraction, ...], width: float, *, legacy: bool) -> list[str]:
     """Preserve the order of exact samples, including ties, in the printed comparison."""
     distinct = sorted(set(values))
     for precision in range(6, 21):
@@ -187,10 +188,13 @@ def _focus_labels(values: tuple[Fraction, ...], width: float) -> list[str]:
             # Keep existing editions byte-identical when their ordering is faithful.
             labels = [f"{float(v):.6g}" for v in distinct]
         else:
-            context = _print_context(precision)
-            labels = [
-                str(context.divide(Decimal(v.numerator), Decimal(v.denominator))) for v in distinct
-            ]
+            # Archived 0.1.0 reports used the caller's Decimal defaults, including
+            # exponent capitalization. The new format fixes both operations.
+            context = Context(prec=precision) if legacy else _print_context(precision)
+            labels = []
+            for value in distinct:
+                rounded = context.divide(Decimal(value.numerator), Decimal(value.denominator))
+                labels.append(str(rounded) if legacy else context.to_sci_string(rounded))
         printed = [Fraction(label) for label in labels]
         if all(a < b for a, b in pairwise(printed)) and all(
             _width(label) * 48 <= width for label in labels
@@ -236,7 +240,7 @@ def svg(fig: Figure, table: Table, sha: str, *, binary_ticks: bool = False) -> b
     out.append(_line(72, 1055, 1128, 1055))
     out.append(_text(72, 1100, f"{fig.x_label} = {fig.focus}", 25, bold=True))
     column = 1056 / len(fig.series)
-    labels = _focus_labels(table.rows[table.focus][1:], column - 14)
+    labels = _focus_labels(table.rows[table.focus][1:], column - 14, legacy=binary_ticks)
     for i, series in enumerate(fig.series):
         x = 72 + i * column
         out.append(_line(x, 1143, x + 68, 1143, colors[i], 5, DASH[i]))

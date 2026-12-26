@@ -6,7 +6,7 @@ import subprocess
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
-from decimal import DefaultContext, Inexact
+from decimal import ROUND_UP, DefaultContext, Inexact, localcontext
 from html.parser import HTMLParser
 from io import StringIO
 from pathlib import Path
@@ -314,6 +314,33 @@ class EvidenceTest(unittest.TestCase):
             chart.write_bytes(svg)
             with self.assertRaisesRegex(ValueError, "figure.svg"):
                 verify(params, data, folder)
+
+    def test_legacy_focus_labels_keep_the_archived_decimal_settings(self):
+        data = b"belief,free_energy,surprisal\n0,0,1\n3/4,1.2345671e-7,1.2345681e-7\n"
+        params = spec(data)
+        with TemporaryDirectory() as root, localcontext() as active:
+            folder = Path(root) / "output"
+            render(params, data, folder)
+            svg = (folder / "figure.svg").read_bytes()
+            self.assertIn(b">1.234567E-7</text>", svg)
+            self.assertIn(b">1.234568E-7</text>", svg)
+            active.capitals = 0
+            rounding = DefaultContext.rounding
+            try:
+                DefaultContext.rounding = ROUND_UP
+                self.assertEqual(build(params, data)["figure.svg"], svg)
+                archived = svg.replace(b">1.234568E-7<", b">1.234569e-7<").replace(
+                    b">1.234567E-7<", b">1.234568e-7<"
+                )
+                (folder / "figure.svg").write_bytes(archived)
+                manifest = folder / "manifest.json"
+                record = json.loads(manifest.read_bytes())
+                record["renderer"] = "aii-visualize/0.1.0"
+                record["sha256"]["figure.svg"] = hashlib.sha256(archived).hexdigest()
+                manifest.write_bytes((json.dumps(record, sort_keys=True, indent=2) + "\n").encode())
+                verify(params, data, folder)
+            finally:
+                DefaultContext.rounding = rounding
 
     def test_cli_refuses_clobber_and_changed_report(self):
         with TemporaryDirectory() as root, redirect_stderr(StringIO()), redirect_stdout(StringIO()):
