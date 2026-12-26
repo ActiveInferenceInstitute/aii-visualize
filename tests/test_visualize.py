@@ -196,7 +196,9 @@ class FigureTest(unittest.TestCase):
         ]:
             with self.subTest(start=start, end=end):
                 data = f"x,y\n{start},0\n{end},2\n".encode()
-                params = spec(data, x="x", series=[{"column": "y", "label": "Y"}], focus=start)
+                params = spec(
+                    data, x="x", x_label="X", series=[{"column": "y", "label": "Y"}], focus=start
+                )
                 out = build(params, data)
                 chart = ET.fromstring(out["figure.svg"])
                 self.assertEqual(
@@ -212,7 +214,7 @@ class FigureTest(unittest.TestCase):
                 self.assertEqual(out["data.csv"], data)
                 parsed = TableParser()
                 parsed.feed(out["index.html"].decode())
-                self.assertEqual(parsed.rows, [["Y"], [f"{start} (focus)", "0"], [end, "2"]])
+                self.assertEqual(parsed.rows, [["X", "Y"], [f"{start} (focus)", "0"], [end, "2"]])
 
     def test_coincident_axis_tick_labels_still_rejected(self):
         data = b"x,y\n1.0001,0\n1.0002,2\n"
