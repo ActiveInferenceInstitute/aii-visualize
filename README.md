@@ -50,7 +50,7 @@ For a second study, [compare reporting channels](docs/examples.md#compare-report
 
 The package uses the UTC release date. Git tags use `vYYYY.MM.DD` and Python metadata omits leading zeros. Further releases on the same day append `.1`, `.2` and so on. For example, the tag `v2027.01.04.1` corresponds to Python version `2027.1.4.1`. Earlier tags and published artifacts retain their original identities.
 
-The renderer identifier in the bundle is a separate byte-format contract. It stays at `aii-visualize/0.1.0` so earlier bundles can still be verified byte for byte. Record the installed package version separately when archiving a run.
+The renderer identifier in the bundle is a separate byte-format contract. New bundles use `aii-visualize/0.2.0` for axis labels rounded directly from exact numbers. `verify` also reconstructs `aii-visualize/0.1.0` bundles with their original binary rounding. Keep the original manifest and record the installed package version separately when archiving a run.
 
 ## Active Inference Skills
 

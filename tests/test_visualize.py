@@ -6,6 +6,7 @@ import subprocess
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from decimal import ROUND_UP, DefaultContext, Inexact, localcontext
 from html.parser import HTMLParser
 from io import StringIO
 from pathlib import Path
@@ -179,6 +180,60 @@ class FigureTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build(spec(data), data)
 
+    def test_axis_ticks_round_exact_coordinates_without_changing_evidence(self):
+        for start, end, expected in [
+            (
+                "1.000500000000000001",
+                "1.004500000000000001",
+                ["1.001", "1.002", "1.003", "1.004", "1.005"],
+            ),
+            ("1.0005", "1.0125", ["1", "1.004", "1.006", "1.01", "1.012"]),
+            ("-10000", "10000", ["-1e+04", "-5000", "0", "5000", "1e+04"]),
+            (
+                "0.000019995",
+                "0.000099995",
+                ["2e-05", "4e-05", "6e-05", "8e-05", "0.0001"],
+            ),
+        ]:
+            with self.subTest(start=start, end=end):
+                data = f"x,y\n{start},0\n{end},2\n".encode()
+                params = spec(
+                    data, x="x", x_label="X", series=[{"column": "y", "label": "Y"}], focus=start
+                )
+                out = build(params, data)
+                chart = ET.fromstring(out["figure.svg"])
+                self.assertEqual(
+                    [node.text for node in chart.findall(f'{NS}text[@y="968"]')], expected
+                )
+                self.assertEqual(
+                    [
+                        (mark.get("cx"), mark.get("cy"), mark.get("data-x"), mark.get("data-y"))
+                        for mark in chart.findall(f"{NS}g/{NS}circle")
+                    ],
+                    [("175.000", "925.000", start, "0"), ("1110.000", "515.000", end, "2")],
+                )
+                self.assertEqual(out["data.csv"], data)
+                parsed = TableParser()
+                parsed.feed(out["index.html"].decode())
+                self.assertEqual(parsed.rows, [["X", "Y"], [f"{start} (focus)", "0"], [end, "2"]])
+
+    def test_inexact_tick_rounding_ignores_callers_decimal_traps(self):
+        data = b"x,y\n1/3,0\n2/3,2\n"
+        params = spec(data, x="x", series=[{"column": "y", "label": "Y"}], focus="1/3")
+        expected = build(params, data)
+        trap = DefaultContext.traps[Inexact]
+        try:
+            DefaultContext.traps[Inexact] = True
+            self.assertEqual(build(params, data), expected)
+        finally:
+            DefaultContext.traps[Inexact] = trap
+
+    def test_coincident_axis_tick_labels_still_rejected(self):
+        data = b"x,y\n1.0001,0\n1.0002,2\n"
+        params = spec(data, x="x", series=[{"column": "y", "label": "Y"}], focus="1.0001")
+        with self.assertRaisesRegex(ValueError, "axis ticks coincide after rounding"):
+            build(params, data)
+
     def test_near_optimum_is_not_a_printed_tie(self):
         belief = 0.7499
         energy = belief * math.log(belief / (3 / 8)) + (1 - belief) * math.log(
@@ -234,6 +289,59 @@ class FigureTest(unittest.TestCase):
 
 
 class EvidenceTest(unittest.TestCase):
+    def test_verify_archived_binary_ticks_without_mixing_renderers(self):
+        data = b"x,y\n1.000500000000000001,0\n2,2\n"
+        params = spec(data, x="x", series=[{"column": "y", "label": "Y"}], focus="2")
+        with TemporaryDirectory() as root:
+            folder = Path(root) / "output"
+            render(params, data, folder)
+            chart = folder / "figure.svg"
+            manifest = folder / "manifest.json"
+            record = json.loads(manifest.read_bytes())
+            self.assertEqual(record["renderer"], "aii-visualize/0.2.0")
+            # The old first tick converted this value to binary 1.0005, just below half.
+            svg = chart.read_bytes()
+            self.assertEqual(svg.count(b">1.001</text>"), 1)
+            historical = svg.replace(b">1.001</text>", b">1</text>")
+            chart.write_bytes(historical)
+            record["sha256"]["figure.svg"] = hashlib.sha256(historical).hexdigest()
+            manifest.write_bytes((json.dumps(record, sort_keys=True, indent=2) + "\n").encode())
+            with self.assertRaisesRegex(ValueError, "figure.svg"):
+                verify(params, data, folder)
+            record["renderer"] = "aii-visualize/0.1.0"
+            manifest.write_bytes((json.dumps(record, sort_keys=True, indent=2) + "\n").encode())
+            verify(params, data, folder)
+            chart.write_bytes(svg)
+            with self.assertRaisesRegex(ValueError, "figure.svg"):
+                verify(params, data, folder)
+
+    def test_legacy_focus_labels_keep_the_archived_decimal_settings(self):
+        data = b"belief,free_energy,surprisal\n0,0,1\n3/4,1.2345671e-7,1.2345681e-7\n"
+        params = spec(data)
+        with TemporaryDirectory() as root, localcontext() as active:
+            folder = Path(root) / "output"
+            render(params, data, folder)
+            svg = (folder / "figure.svg").read_bytes()
+            self.assertIn(b">1.234567E-7</text>", svg)
+            self.assertIn(b">1.234568E-7</text>", svg)
+            active.capitals = 0
+            rounding = DefaultContext.rounding
+            try:
+                DefaultContext.rounding = ROUND_UP
+                self.assertEqual(build(params, data)["figure.svg"], svg)
+                archived = svg.replace(b">1.234568E-7<", b">1.234569e-7<").replace(
+                    b">1.234567E-7<", b">1.234568e-7<"
+                )
+                (folder / "figure.svg").write_bytes(archived)
+                manifest = folder / "manifest.json"
+                record = json.loads(manifest.read_bytes())
+                record["renderer"] = "aii-visualize/0.1.0"
+                record["sha256"]["figure.svg"] = hashlib.sha256(archived).hexdigest()
+                manifest.write_bytes((json.dumps(record, sort_keys=True, indent=2) + "\n").encode())
+                verify(params, data, folder)
+            finally:
+                DefaultContext.rounding = rounding
+
     def test_cli_refuses_clobber_and_changed_report(self):
         with TemporaryDirectory() as root, redirect_stderr(StringIO()), redirect_stdout(StringIO()):
             folder = Path(root) / "output"

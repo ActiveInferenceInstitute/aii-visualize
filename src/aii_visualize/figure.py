@@ -1,6 +1,6 @@
 """One portrait artboard and an accessible, responsive HTML reading view."""
 
-from decimal import Context, Decimal
+from decimal import ROUND_HALF_EVEN, Context, Decimal
 from fractions import Fraction
 from html import escape
 from itertools import pairwise
@@ -100,24 +100,54 @@ def _domain(table: Table) -> tuple[Fraction, Fraction, Fraction, Fraction, int]:
     return table.rows[0][0], table.rows[-1][0], start * step, end * step, end - start
 
 
-def _ticks(lo: Fraction, hi: Fraction, intervals: int = 4) -> list[str]:
-    ticks = [f"{float(lo + (hi - lo) * i / intervals):.4g}" for i in range(intervals + 1)]
+def _print_context(precision: int) -> Context:
+    # Library callers may configure decimal.DefaultContext for their own work.
+    return Context(
+        prec=precision,
+        rounding=ROUND_HALF_EVEN,
+        Emin=-999999,
+        Emax=999999,
+        capitals=1,
+        clamp=0,
+        traps=[],
+    )
+
+
+def _ticks(lo: Fraction, hi: Fraction, intervals: int, *, binary: bool) -> list[str]:
+    context = _print_context(4)
+    step = (hi - lo) / intervals
+    ticks = []
+    for i in range(intervals + 1):
+        value = lo + step * i
+        if binary:
+            # Reconstruct the original renderer only when verifying its archived bytes.
+            ticks.append(f"{float(value):.4g}")
+            continue
+        rounded = context.divide(Decimal(value.numerator), Decimal(value.denominator))
+        label = context.normalize(rounded)
+        # Apply general-format notation to the rounded decimal, not the exact input.
+        exponent = label.adjusted()
+        if -4 <= exponent < context.prec:
+            ticks.append(format(label, "f"))
+        else:
+            significand = format(label, "e").partition("e")[0]
+            ticks.append(f"{significand}e{exponent:+03d}")
     if len(set(ticks)) != len(ticks):
         raise ValueError("axis ticks coincide after rounding, rescale the units")
     return ticks
 
 
-def _chart(fig: Figure, table: Table, colors: tuple[str, ...]) -> list[str]:
+def _chart(fig: Figure, table: Table, colors: tuple[str, ...], *, binary: bool) -> list[str]:
     x0, x1, y0, y1, intervals = _domain(table)
     xs = [_scale(row[0], x0, x1, LEFT, RIGHT) for row in table.rows]
     if len(set(xs)) != len(xs):
         raise ValueError("x coordinates coincide in the figure, rescale the data")
     nodes = [_text(72, 471, fig.y_label, 26, bold=True)]
-    for i, label in enumerate(_ticks(y0, y1, intervals)):
+    for i, label in enumerate(_ticks(y0, y1, intervals, binary=binary)):
         y = BOTTOM - (BOTTOM - TOP) * i / intervals
         nodes.append(_line(LEFT, y, RIGHT, y, "#cecece"))
         nodes.append(_text(LEFT - 20, y + 8, label, 23, anchor="end", width=139))
-    for i, label in enumerate(_ticks(x0, x1)):
+    for i, label in enumerate(_ticks(x0, x1, 4, binary=binary)):
         x = LEFT + (RIGHT - LEFT) * i / 4
         nodes.append(_line(x, BOTTOM, x, BOTTOM + 9))
         nodes.append(_text(x, BOTTOM + 43, label, 23, anchor="middle", width=150))
@@ -150,7 +180,7 @@ def _chart(fig: Figure, table: Table, colors: tuple[str, ...]) -> list[str]:
     return nodes + markers
 
 
-def _focus_labels(values: tuple[Fraction, ...], width: float) -> list[str]:
+def _focus_labels(values: tuple[Fraction, ...], width: float, *, legacy: bool) -> list[str]:
     """Preserve the order of exact samples, including ties, in the printed comparison."""
     distinct = sorted(set(values))
     for precision in range(6, 21):
@@ -158,10 +188,13 @@ def _focus_labels(values: tuple[Fraction, ...], width: float) -> list[str]:
             # Keep existing editions byte-identical when their ordering is faithful.
             labels = [f"{float(v):.6g}" for v in distinct]
         else:
-            context = Context(prec=precision)
-            labels = [
-                str(context.divide(Decimal(v.numerator), Decimal(v.denominator))) for v in distinct
-            ]
+            # Archived 0.1.0 reports used the caller's Decimal defaults, including
+            # exponent capitalization. The new format fixes both operations.
+            context = Context(prec=precision) if legacy else _print_context(precision)
+            labels = []
+            for value in distinct:
+                rounded = context.divide(Decimal(value.numerator), Decimal(value.denominator))
+                labels.append(str(rounded) if legacy else context.to_sci_string(rounded))
         printed = [Fraction(label) for label in labels]
         if all(a < b for a, b in pairwise(printed)) and all(
             _width(label) * 48 <= width for label in labels
@@ -171,7 +204,7 @@ def _focus_labels(values: tuple[Fraction, ...], width: float) -> list[str]:
     raise ValueError("cannot distinguish focus values in print, rescale or plot the difference")
 
 
-def svg(fig: Figure, table: Table, sha: str) -> bytes:
+def svg(fig: Figure, table: Table, sha: str, *, binary_ticks: bool = False) -> bytes:
     accent = ACCENT if fig.theme == "red" else INK
     colors = (accent, INK, "#505050")
     out = [
@@ -203,11 +236,11 @@ def svg(fig: Figure, table: Table, sha: str) -> bytes:
     title = _lines(fig.title, 70, 2)
     out.extend(_text(68, 189 + i * 76, s, 70, bold=True, serif=True) for i, s in enumerate(title))
     out.extend(_text(72, 322 + i * 38, s, 28) for i, s in enumerate(_lines(fig.subtitle, 28, 3)))
-    out.extend(_chart(fig, table, colors))
+    out.extend(_chart(fig, table, colors, binary=binary_ticks))
     out.append(_line(72, 1055, 1128, 1055))
     out.append(_text(72, 1100, f"{fig.x_label} = {fig.focus}", 25, bold=True))
     column = 1056 / len(fig.series)
-    labels = _focus_labels(table.rows[table.focus][1:], column - 14)
+    labels = _focus_labels(table.rows[table.focus][1:], column - 14, legacy=binary_ticks)
     for i, series in enumerate(fig.series):
         x = 72 + i * column
         out.append(_line(x, 1143, x + 68, 1143, colors[i], 5, DASH[i]))
