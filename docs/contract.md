@@ -38,6 +38,8 @@ The SVG has a 1200 × 1500 view box. Both axes use linear scales. The x domain s
 
 Keep the SVG title and description when embedding. Provide alt text in the host manuscript and link to the full table. Use the HTML page for a reflowable caption, a keyboard-focusable table and a download of the numerical data. Test with the actual reader and print process before publication.
 
+Axis labels round once, directly from the rational tick value, using ties to even. For example, `1.000500000000000001` prints as `1.001`, while exactly `1.0005` prints as `1`. If adjacent labels still coincide, rescale the units.
+
 ## Evidence and verification
 
 `render` writes a fresh directory. An existing path is refused. The five files are `figure.svg`, `index.html`, the exact input copies `data.csv` and `figure.json`, and `manifest.json`. The latter follows `aii-visualize-manifest/v1` and records SHA-256 digests of the first four files, the renderer identity, column names, row and mark counts and the one-based focus row excluding the header.
